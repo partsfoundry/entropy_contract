@@ -10,10 +10,10 @@ whose word reads differently from each end.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -435,7 +435,7 @@
+@@ -551,7 +551,7 @@ pub const fn delivered_bytes(first_reply_word: u64) -> Option<usize> {
  #[must_use]
  pub fn copy_delivered_bytes(byte_count: usize, reply_word: u64, out: &mut [u8]) -> usize {
-     let copied = byte_count.min(MAXIMUM_BYTES as usize).min(out.len());
+     let copied = byte_count.min(MAXIMUM_BYTES).min(out.len());
 -    out[..copied].copy_from_slice(&reply_word.to_le_bytes()[..copied]);
 +    out[..copied].copy_from_slice(&reply_word.to_be_bytes()[..copied]);
      copied

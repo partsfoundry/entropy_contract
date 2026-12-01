@@ -1,0 +1,21 @@
+Falsifies `entropy_contract::verification::a_request_is_built_exactly_for_a_count_one_reply_carries`.
+
+The defect: `request` forgets to refuse a zero count. It then builds a word whose full answer
+reads as `NO_ENTROPY`, so a client that asks for nothing cannot tell a full answer from a dry
+source.
+
+Expected to fail: the harness's `assert!` that a built word carries a count from 1 to
+`MAXIMUM_BYTES`, with a count of zero.
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -140,9 +140,6 @@ impl From<Operation> for u64 {
+ /// assert!(request(Operation::GET, MAXIMUM_BYTES + 1).is_err());
+ /// ```
+ pub const fn request(operation: Operation, byte_count: usize) -> Result<u64, RequestError> {
+-    if byte_count == 0 {
+-        return Err(RequestError::ZeroCount);
+-    }
+     if byte_count > MAXIMUM_BYTES {
+         return Err(RequestError::CountPastMaximum { byte_count });
+     }

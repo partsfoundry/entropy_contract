@@ -11,12 +11,12 @@ leaves behind.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -528,7 +528,7 @@
-         let asked = (out.len() - filled).min(MAXIMUM_BYTES as usize);
-         let (first_reply_word, reply_word) = call(pack_request(GET as u8, asked as u64));
-         let delivered = delivered_bytes(first_reply_word).ok_or(Refusal::NoService)?;
+@@ -678,7 +678,7 @@ pub fn fill_with(out: &mut [u8], mut call: impl FnMut(u64) -> (u64, u64)) -> Res
+                 code: first_reply_word,
+             });
+         };
 -        if delivered != asked {
 +        if delivered > asked {
-             return Err(Refusal::ShortReply { asked, delivered });
+             return Err(FillError::WrongCount { asked, delivered });
          }
          filled += copy_delivered_bytes(asked, reply_word, &mut out[filled..]);
