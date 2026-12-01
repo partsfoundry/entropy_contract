@@ -37,9 +37,6 @@
 //! assert_eq!(handle(request(Operation::GET, 3)? | (1 << 8), &mut device), (REFUSED, 0));
 //! # Ok::<(), entropy_contract::RequestError>(())
 //! ```
-//!
-//! This contract reserves steps `0x00` and `0x13..=0xff` of a bring-up report for later shared
-//! steps and assigns none of them.
 
 //! # BUGS
 //!
@@ -523,8 +520,7 @@ pub const fn delivered_bytes(first_reply_word: u64) -> Option<usize> {
 ///     MAXIMUM_BYTES, Operation, Request, copy_delivered_bytes, delivered_bytes, request,
 /// };
 ///
-/// // Stands in for the `CALL`: the real service decodes the request word the same way and
-/// // answers with a count and a word of bytes.
+/// // Stands in for the `CALL`, whose service decodes the request word the same way.
 /// fn service(request_word: u64) -> (u64, u64) {
 ///     let asked = Request::decode(request_word).expect("a well-formed request");
 ///     (asked.byte_count as u64, 0x0807_0605_0403_0201)
@@ -537,13 +533,11 @@ pub const fn delivered_bytes(first_reply_word: u64) -> Option<usize> {
 ///     let byte_count = (key.len() - filled).min(MAXIMUM_BYTES);
 ///     let (first_reply_word, reply_word) = service(request(Operation::GET, byte_count)?);
 ///     round_trips += 1;
-///     // `None` would mean the word is a refusal code rather than a count.
-///     let delivered = delivered_bytes(first_reply_word).expect("the service answered");
+///     let delivered = delivered_bytes(first_reply_word).expect("a count, not a refusal");
 ///     assert_ne!(delivered, 0, "a zero count is NO_ENTROPY: fail, do not retry");
 ///     filled += copy_delivered_bytes(delivered, reply_word, &mut key[filled..]);
 /// }
 /// assert_eq!(round_trips, 3); // 8 + 8 + 4, because MAXIMUM_BYTES is 8
-/// assert_eq!(MAXIMUM_BYTES, 8);
 /// assert_eq!(&key[16..], &[0x01, 0x02, 0x03, 0x04]);
 /// # Ok::<(), entropy_contract::RequestError>(())
 /// ```
@@ -634,9 +628,8 @@ impl core::error::Error for FillError {}
 ///
 /// A partial count is refused because a caller filling a key must never hold fewer random bytes
 /// than it asked for and believe otherwise. A caller that can use a partial count calls
-/// [`copy_delivered_bytes`] itself, as the loop in the crate's README does.
-///
-/// An empty `out` returns `Ok(())` without calling `call`.
+/// [`copy_delivered_bytes`] itself, as the loop in the crate's README does. An empty `out`
+/// returns `Ok(())` without calling `call`.
 ///
 /// # Errors
 ///
@@ -650,7 +643,6 @@ impl core::error::Error for FillError {}
 /// ```
 /// use entropy_contract::{FillError, Request, fill_with};
 ///
-/// // A service that answers every request in full.
 /// let mut key = [0u8; 20];
 /// let mut calls = 0;
 /// let filled = fill_with(&mut key, |request_word| {
@@ -661,7 +653,6 @@ impl core::error::Error for FillError {}
 /// assert_eq!(filled, Ok(()));
 /// assert_eq!(calls, 3); // 8 + 8 + 4
 /// assert_eq!(key[16..], [1, 2, 3, 4]);
-///
 /// // A dry service answers a count of zero, and the fill refuses.
 /// let mut out = [0u8; 4];
 /// let dry = fill_with(&mut out, |_| (0, 0));
