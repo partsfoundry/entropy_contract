@@ -11,7 +11,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +++ b/src/lib.rs
 @@ -136,12 +136,7 @@
  
- /// Pack a request word from an opcode that is known to fit and a byte count to clamp.
+ /// Pack a request word from an operation that is known to fit and a byte count to clamp.
  const fn pack_request(operation: u8, byte_count: u64) -> u64 {
 -    let clamped = if byte_count > MAXIMUM_BYTES {
 -        MAXIMUM_BYTES

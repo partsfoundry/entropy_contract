@@ -16,10 +16,10 @@ kind of random-number device.
 
 A `CALL` carries one request word and returns two reply words.
 
-- Request: the opcode in bits 63:56 (`OPERATION_SHIFT` is 56), the byte count in bits 7:0. There is
+- Request: the operation in bits 63:56 (`OPERATION_SHIFT` is 56), the byte count in bits 7:0. There is
   one operation, `GET` (1). Build a request with `request`, read it with `operation` and
-  `requested_bytes`. `request` refuses an opcode above 0xff with `OperationOutOfRange` in every build.
-  A service answers any other opcode with `NO_ENTROPY`. Bits 55:8 are reserved: a client sends zero
+  `requested_bytes`. `request` refuses an operation above 0xff with `OperationOutOfRange` in every build.
+  A service answers any other operation with `NO_ENTROPY`. Bits 55:8 are reserved: a client sends zero
   there, and a service answers a request with any of them set with `NO_ENTROPY`
   (`request_is_well_formed` says whether a word is well formed).
 - Reply word 1: the count of valid bytes in word 2, from 0 to `MAXIMUM_BYTES` (8). A count of 0 is
@@ -51,7 +51,7 @@ A `CALL` carries one request word and returns two reply words.
 - `INTERFACE_ID` (12) is this interface's number. No other interface takes it, and a format
   change is a new version, never a new number.
 - `VERSION` (1) is the protocol's version: one number for the operation set and the reply shape. A
-  break bumps it. A new opcode does not. A new field in the request word must be a new opcode or a
+  break bumps it. A new operation does not. A new field in the request word must be a new operation or a
   version bump, because a service refuses any request with a reserved bit set. A program that
   speaks this interface declares the pair of `INTERFACE_ID` and `VERSION` in the note that lists its
   interfaces.
@@ -71,12 +71,13 @@ fn service(request_word: u64) -> (u64, u64) {
 let mut key = [0u8; 20];
 let mut filled = 0;
 while filled < key.len() {
-    let (first_reply_word, reply_word) = service(request(GET, (key.len() - filled) as u64).expect("GET fits"));
+    let (first_reply_word, reply_word) = service(request(GET, (key.len() - filled) as u64)?);
     let byte_count = delivered_bytes(first_reply_word).expect("the service answered");
     assert_ne!(byte_count, 0, "a zero count is NO_ENTROPY: fail, do not retry");
     filled += copy_delivered_bytes(byte_count, reply_word, &mut key[filled..]);
 }
 assert_eq!(MAXIMUM_BYTES, 8);
+# Ok::<(), entropy_contract::OperationOutOfRange>(())
 ```
 
 `fill_with(out, call)` runs a stricter form of that loop, given a closure that performs the
@@ -87,9 +88,10 @@ calling the closure. It refuses any reply whose count differs from the one it as
 `Err(Refusal::NoService)` when a reply is not a count, and `Err(Refusal::ShortReply { asked,
 delivered })` when a reply carries a different count than the request asked for, a larger one
 included. A dry device causes the second, so a caller can tell a missing grant from an empty
-source. `Refusal` is `#[non_exhaustive]`, so a `match` on it needs a wildcard arm.
+source. `Refusal` is `#[non_exhaustive]`, so a `match` on it needs a wildcard arm. It implements
+`Display` and `core::error::Error`.
 
-A service answers one request by checking that the word is well formed, checking the opcode,
+A service answers one request by checking that the word is well formed, checking the operation,
 clamping the count and building the reply. Here `draw` stands in for the device:
 
 ```rust
@@ -109,16 +111,17 @@ fn handle(request_word: u64, draw: &mut impl FnMut(&mut [u8])) -> (u64, u64) {
 }
 
 let mut device = |out: &mut [u8]| out.fill(0xab);
-assert_eq!(handle(request(GET, 3).expect("GET fits"), &mut device), (3, 0x00ab_abab));
-assert_eq!(handle(request(2, 3).expect("2 fits"), &mut device), (NO_ENTROPY, 0));
+assert_eq!(handle(request(GET, 3)?, &mut device), (3, 0x00ab_abab));
+assert_eq!(handle(request(2, 3)?, &mut device), (NO_ENTROPY, 0));
+# Ok::<(), entropy_contract::OperationOutOfRange>(())
 ```
 
 ## What is proven
 
 Seven Kani harnesses in `src/lib.rs` prove these properties, each within the stated bounds:
 
-- A request word reads back as built: for any opcode that fits the top byte and any byte count,
-  `operation` returns the opcode. `requested_bytes` returns the count, clamped to
+- A request word reads back as built: for any operation that fits the top byte and any byte count,
+  `operation` returns the operation. `requested_bytes` returns the count, clamped to
   `MAXIMUM_BYTES`.
 - A copy writes only the delivered bytes: for any count, any reply word and any slice of up to 12
   bytes, `copy_delivered_bytes` writes the least of the count, `MAXIMUM_BYTES` and the slice length.
@@ -131,7 +134,7 @@ Seven Kani harnesses in `src/lib.rs` prove these properties, each within the sta
 - A reply reads back as built: for any bytes up to 12, `reply` answers the count of the least of
   their number and `MAXIMUM_BYTES`. `delivered_bytes` accepts that count, `copy_delivered_bytes`
   returns the bytes in order, and every byte of the word above them is zero.
-- An opcode or a step past one byte gets a refusal: for any value, `request` answers
+- An operation or a step past one byte gets a refusal: for any value, `request` answers
   `OperationOutOfRange` exactly when it is above 0xff, and `bring_up_failure` answers
   `StepOutOfRange` exactly when it is above 0xff. Otherwise the word is neither `READY` nor a
   count, and its low byte is the step.
@@ -149,7 +152,7 @@ turns it red. `cargo kani list` prints the harnesses. A patch in `falsifications
 | Harness | Property | Falsification patch |
 |---|---|---|
 | `verification::a_request_word_carries_its_opcode_and_clamped_count` | a request reads back as built | `verification.a_request_word_carries_its_opcode_and_clamped_count.patch` |
-| `verification::an_opcode_or_step_past_one_byte_is_refused` | an opcode or a step past one byte is refused | `verification.an_opcode_or_step_past_one_byte_is_refused.patch` |
+| `verification::an_opcode_or_step_past_one_byte_is_refused` | an operation or a step past one byte is refused | `verification.an_opcode_or_step_past_one_byte_is_refused.patch` |
 | `verification::copying_writes_exactly_the_delivered_bytes` | a copy writes only the delivered bytes | `verification.copying_writes_exactly_the_delivered_bytes.patch` |
 | `verification::a_fill_succeeds_exactly_when_every_reply_is_full` | a fill succeeds exactly when every reply is full | `verification.a_fill_succeeds_exactly_when_every_reply_is_full.patch` |
 | `verification::a_reply_reads_back_as_built` | a reply reads back as built | `verification.a_reply_reads_back_as_built.patch` |
