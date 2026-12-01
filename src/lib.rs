@@ -511,9 +511,8 @@ impl core::error::Error for Refusal {}
 /// Fill `out` with random bytes, one request at a time, refusing a short answer. `call` is the
 /// `CALL` on the entropy endpoint: it takes a request word and returns the two reply words.
 ///
-/// The function asks for [`MAXIMUM_BYTES`] at a time and the
-/// remainder last. The `CALL` is a parameter so this crate makes no syscall, and the caller
-/// passes a real one.
+/// The function asks for [`MAXIMUM_BYTES`] at a time and the remainder last. The `CALL` is a
+/// parameter so this crate makes no syscall, and the caller passes a real one.
 ///
 /// A partial count is refused because a caller filling a key must never hold fewer random bytes
 /// than it asked for and believe otherwise. A caller that can use a partial count calls
