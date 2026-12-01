@@ -8,12 +8,12 @@ Expected to fail: the harness, on the slice index that runs past the word's eigh
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -463,7 +463,7 @@
+@@ -579,7 +579,7 @@ pub fn copy_delivered_bytes(byte_count: usize, reply_word: u64, out: &mut [u8])
  /// ```
  #[must_use]
  pub fn reply(delivered: &[u8]) -> (u64, u64) {
--    let count = delivered.len().min(MAXIMUM_BYTES as usize);
+-    let count = delivered.len().min(MAXIMUM_BYTES);
 +    let count = delivered.len();
-     let mut bytes = [0u8; MAXIMUM_BYTES as usize];
+     let mut bytes = [0u8; MAXIMUM_BYTES];
      bytes[..count].copy_from_slice(&delivered[..count]);
      (count as u64, u64::from_le_bytes(bytes))

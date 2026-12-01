@@ -1,0 +1,20 @@
+Falsifies `entropy_contract::verification::decode_accepts_exactly_the_well_formed_words`.
+
+The defect: the reserved bits stop at bit 9, so `Request::decode` ignores bit 8. A word with
+that bit set is accepted, and a later version that gives the bit a meaning is misread by this
+service.
+
+Expected to fail: the harness's `assert_eq!` that an accepted word sets no reserved bit, with bit
+8 set.
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -184,7 +184,7 @@ const fn pack_request(operation: Operation, byte_count: u8) -> u64 {
+ }
+ 
+ /// Bits 55:8 of a request word: reserved, sent as zero.
+-const RESERVED_REQUEST_BITS: u64 = ((1u64 << OPERATION_SHIFT) - 1) & !0xff;
++const RESERVED_REQUEST_BITS: u64 = ((1u64 << OPERATION_SHIFT) - 1) & !0x1ff;
+ 
+ /// The operation of a request word: bits 63:56, whatever the rest of the word holds.
+ /// [`Request::decode`] is the reader that refuses a malformed word.
