@@ -13,7 +13,7 @@
 
 //! # Examples
 //!
-//! A service answers one request by checking that the word is well formed, checking the opcode,
+//! A service answers one request by checking that the word is well formed, checking the operation,
 //! clamping the count, and building the reply. A request that fails either check gets
 //! [`NO_ENTROPY`]. Here `draw` stands in for the device:
 //!
@@ -70,11 +70,11 @@ struct ReadmeExample;
 /// [`requested_bytes`].
 pub const MAXIMUM_BYTES: u64 = 8;
 
-/// Where a request packs its opcode: bits 63:56 of the first `CALL` word.
+/// Where a request packs its operation: bits 63:56 of the first `CALL` word.
 pub const OPERATION_SHIFT: u32 = 56;
 
 /// The protocol's version, one for the operation set and the reply shape together: one constant
-/// per wire format. A break bumps it. A new opcode is an addition and owes no bump, since a
+/// per wire format. A break bumps it. A new operation is an addition and owes no bump, since a
 /// service that does not know it answers [`NO_ENTROPY`]. A new field in the request word is not
 /// an addition: a service refuses every request with bits 55:8 set (see [`request_is_well_formed`]),
 /// so a field there is a new operation or a bump of this constant. A program declares it beside [`INTERFACE_ID`]. No peer checks it at bind yet (see this crate's
@@ -88,21 +88,21 @@ pub const VERSION: u32 = 1;
 /// this id and [`VERSION`] in the note that lists its interfaces.
 pub const INTERFACE_ID: u64 = 12;
 
-/// Give me this many random bytes. The only operation. A service answers any other opcode with
+/// Give me this many random bytes. The only operation. A service answers any other operation with
 /// [`NO_ENTROPY`]. [`request`] and [`requested_bytes`] clamp
 /// the byte count to [`MAXIMUM_BYTES`], so a client that asks for more is answered rather than
 /// refused.
 pub const GET: u64 = 1;
 
-/// Build a request word: the opcode and the byte count the client wants.
+/// Build a request word: the operation and the byte count the client wants.
 ///
 /// A count above [`MAXIMUM_BYTES`] encodes as [`MAXIMUM_BYTES`]. The wire never carries more than
 /// a reply can hold, and a client that asks for 256 bytes is not mistaken for one that asks for
-/// none. The opcode must fit the top byte (at most 0xff).
+/// none. The operation must fit the top byte (at most 0xff).
 ///
 /// # Errors
 ///
-/// An opcode above 0xff is refused with [`OperationOutOfRange`], in a debug build and a release
+/// An operation above 0xff is refused with [`OperationOutOfRange`], in a debug build and a release
 /// build alike. Encoding it would drop its high bits and send a valid word for a different
 /// operation, so no word is built.
 ///
@@ -122,19 +122,19 @@ pub const fn request(operation: u64, byte_count: u64) -> Result<u64, OperationOu
     Ok(pack_request(operation as u8, byte_count))
 }
 
-/// The refusal [`request`] gives an opcode that does not fit the top byte of a request word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The refusal [`request`] gives an operation that does not fit the top byte of a request word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OperationOutOfRange;
 
 impl core::fmt::Display for OperationOutOfRange {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str("an opcode fits the top byte of a request word (at most 0xff)")
+        formatter.write_str("an operation fits the top byte of a request word (at most 0xff)")
     }
 }
 
 impl core::error::Error for OperationOutOfRange {}
 
-/// Pack a request word from an opcode that is known to fit and a byte count to clamp.
+/// Pack a request word from an operation that is known to fit and a byte count to clamp.
 const fn pack_request(operation: u8, byte_count: u64) -> u64 {
     let clamped = if byte_count > MAXIMUM_BYTES {
         MAXIMUM_BYTES
@@ -146,10 +146,10 @@ const fn pack_request(operation: u8, byte_count: u64) -> u64 {
 
 /// Whether a request word is well formed: bits 55:8, which carry no defined meaning, are zero.
 ///
-/// A service answers a request for which this is false with [`NO_ENTROPY`], whatever its opcode.
+/// A service answers a request for which this is false with [`NO_ENTROPY`], whatever its operation.
 /// A client sends zero in those bits, which [`request`] does. Refusing what is not defined, rather
 /// than ignoring it, leaves those bits free for a later version to give a meaning without an old
-/// service misreading it. The opcode and the byte count are not judged here: an unknown opcode is
+/// service misreading it. The operation and the byte count are not judged here: an unknown operation is
 /// answered [`NO_ENTROPY`] by the service's own dispatch, and a count above [`MAXIMUM_BYTES`] is
 /// clamped by [`requested_bytes`].
 ///
@@ -158,9 +158,10 @@ const fn pack_request(operation: u8, byte_count: u64) -> u64 {
 /// ```
 /// use entropy_contract::{GET, request, request_is_well_formed};
 ///
-/// assert!(request_is_well_formed(request(GET, 8).unwrap()));
-/// assert!(!request_is_well_formed(request(GET, 8).unwrap() | (1 << 8)));
-/// assert!(!request_is_well_formed(request(GET, 8).unwrap() | (1 << 55)));
+/// assert!(request_is_well_formed(request(GET, 8)?));
+/// assert!(!request_is_well_formed(request(GET, 8)? | (1 << 8)));
+/// assert!(!request_is_well_formed(request(GET, 8)? | (1 << 55)));
+/// # Ok::<(), entropy_contract::OperationOutOfRange>(())
 /// ```
 #[must_use]
 pub const fn request_is_well_formed(request_word: u64) -> bool {
@@ -170,14 +171,15 @@ pub const fn request_is_well_formed(request_word: u64) -> bool {
 /// Bits 55:8 of a request word: reserved, sent as zero.
 const RESERVED_REQUEST_BITS: u64 = ((1u64 << OPERATION_SHIFT) - 1) & !0xff;
 
-/// The opcode of a request word: bits 63:56.
+/// The operation of a request word: bits 63:56.
 ///
 /// # Examples
 ///
 /// ```
 /// use entropy_contract::{GET, operation, request};
 ///
-/// assert_eq!(operation(request(GET, 4).unwrap()), GET);
+/// assert_eq!(operation(request(GET, 4)?), GET);
+/// # Ok::<(), entropy_contract::OperationOutOfRange>(())
 /// ```
 #[must_use]
 pub const fn operation(request_word: u64) -> u64 {
@@ -195,9 +197,10 @@ pub const fn operation(request_word: u64) -> u64 {
 /// ```
 /// use entropy_contract::{GET, MAXIMUM_BYTES, request, requested_bytes};
 ///
-/// assert_eq!(requested_bytes(request(GET, 3).unwrap()), 3);
+/// assert_eq!(requested_bytes(request(GET, 3)?), 3);
 /// // A hand-built word asking for 200 bytes is read as eight.
 /// assert_eq!(requested_bytes((1 << 56) | 200), MAXIMUM_BYTES);
+/// # Ok::<(), entropy_contract::OperationOutOfRange>(())
 /// ```
 #[must_use]
 pub const fn requested_bytes(request_word: u64) -> u64 {
@@ -273,7 +276,7 @@ pub const fn bring_up_failure(step: u64) -> Result<u64, StepOutOfRange> {
 }
 
 /// The refusal [`bring_up_failure`] gives a step that does not fit the low byte of a report word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StepOutOfRange;
 
 impl core::fmt::Display for StepOutOfRange {
@@ -322,6 +325,10 @@ const fn report_failure(step: u8) -> u64 {
 ///
 /// // A source stuck on one nonzero value answered, and answered the same thing eight times.
 /// assert_eq!(Ok(readiness([0xff; 8])), bring_up_failure(STEP_FIRST_ALL_SAME));
+///
+/// // A draw held in a slice is passed as an iterator of its bytes.
+/// let draw: &[u8] = &[0x3c, 0x91, 0x07];
+/// assert_eq!(readiness(draw.iter().copied()), READY);
 /// ```
 pub fn readiness(first_bytes: impl IntoIterator<Item = u8>) -> u64 {
     let mut first = 0;
@@ -421,7 +428,7 @@ pub const fn delivered_bytes(first_reply_word: u64) -> Option<usize> {
 /// let mut filled = 0;
 /// let mut round_trips = 0;
 /// while filled < key.len() {
-///     let (first_reply_word, reply_word) = service(request(GET, (key.len() - filled) as u64).unwrap());
+///     let (first_reply_word, reply_word) = service(request(GET, (key.len() - filled) as u64)?);
 ///     round_trips += 1;
 ///     // `None` would mean the word is a kernel error rather than a count. See below.
 ///     let byte_count = delivered_bytes(first_reply_word).expect("the service answered");
@@ -431,6 +438,7 @@ pub const fn delivered_bytes(first_reply_word: u64) -> Option<usize> {
 /// assert_eq!(round_trips, 3); // 8 + 8 + 4, because MAXIMUM_BYTES is 8
 /// assert_eq!(MAXIMUM_BYTES, 8);
 /// assert_eq!(&key[16..], &[0x01, 0x02, 0x03, 0x04]);
+/// # Ok::<(), entropy_contract::OperationOutOfRange>(())
 /// ```
 #[must_use]
 pub fn copy_delivered_bytes(byte_count: usize, reply_word: u64, out: &mut [u8]) -> usize {
@@ -470,7 +478,7 @@ pub fn reply(delivered: &[u8]) -> (u64, u64) {
 }
 
 /// Why [`fill_with`] gave up. The two refusals call for different fixes, so they are told apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Refusal {
     /// A reply's first word was not a count (see [`delivered_bytes`]). No service answered: the
@@ -486,12 +494,24 @@ pub enum Refusal {
     },
 }
 
+impl core::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Refusal::NoService => formatter.write_str("no entropy service answered the request"),
+            Refusal::ShortReply { asked, delivered } => write!(
+                formatter,
+                "the entropy service delivered {delivered} of the {asked} bytes asked for"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for Refusal {}
+
 /// Fill `out` with random bytes, one request at a time, refusing a short answer. `call` is the
 /// `CALL` on the entropy endpoint: it takes a request word and returns the two reply words.
 ///
-/// Refuses with [`Refusal::NoService`] if any reply is not a count, and with
-/// [`Refusal::ShortReply`] if one delivers other than the bytes asked for. After a refusal `out`
-/// is unspecified and must not be used. The function asks for [`MAXIMUM_BYTES`] at a time and the
+/// The function asks for [`MAXIMUM_BYTES`] at a time and the
 /// remainder last. The `CALL` is a parameter so this crate makes no syscall, and the caller
 /// passes a real one.
 ///
@@ -500,6 +520,13 @@ pub enum Refusal {
 /// [`copy_delivered_bytes`] itself, as the loop in the crate's README does.
 ///
 /// An empty `out` returns `Ok(())` without calling `call`.
+///
+/// # Errors
+///
+/// - [`Refusal::NoService`] when a reply's first word is not a count.
+/// - [`Refusal::ShortReply`] when a reply delivers other than the bytes asked for.
+///
+/// After a refusal `out` is unspecified and must not be used.
 ///
 /// # Examples
 ///
@@ -565,7 +592,7 @@ mod tests {
         assert_eq!(got, Ok(()));
     }
 
-    /// Only bits 55:8 make a request ill formed; the opcode and the count do not.
+    /// Only bits 55:8 make a request ill formed; the operation and the count do not.
     #[test]
     fn reserved_request_bits_are_refused() {
         assert!(request_is_well_formed(request(GET, 0).unwrap()));
@@ -664,7 +691,7 @@ mod tests {
         assert_eq!(requested_bytes(request_word), 5);
     }
 
-    /// Pins the wire layout as an exact word, with an opcode that is not `GET`. `GET` is 1, so an
+    /// Pins the wire layout as an exact word, with an operation that is not `GET`. `GET` is 1, so an
     /// `operation` that ignored its input and answered 1 would pass every round trip built from it; this
     /// is the one place the shift is checked against a number the protocol does not define.
     #[test]
@@ -838,7 +865,7 @@ mod tests {
         }
     }
 
-    /// An opcode above 0xff is refused, in every build, and 0xff is the largest accepted.
+    /// An operation above 0xff is refused, in every build, and 0xff is the largest accepted.
     #[test]
     fn an_opcode_past_the_top_byte_is_refused() {
         assert_eq!(request(0xff, 0), Ok(0xff00_0000_0000_0000));
@@ -861,8 +888,20 @@ mod tests {
     fn the_refusals_describe_themselves() {
         extern crate alloc;
         use alloc::string::ToString;
-        assert!(OperationOutOfRange.to_string().contains("opcode"));
+        assert!(OperationOutOfRange.to_string().contains("operation"));
         assert!(StepOutOfRange.to_string().contains("step"));
+        assert_eq!(
+            Refusal::NoService.to_string(),
+            "no entropy service answered the request"
+        );
+        assert_eq!(
+            Refusal::ShortReply {
+                asked: 8,
+                delivered: 3
+            }
+            .to_string(),
+            "the entropy service delivered 3 of the 8 bytes asked for"
+        );
     }
 
     /// A short buffer is the caller's business, not a panic: `copy_delivered_bytes` fills what fits.
@@ -879,7 +918,7 @@ mod verification {
     use super::*;
 
     /// Falsification: replayable `falsifications/verification.an_opcode_or_step_past_one_byte_is_refused.patch`
-    /// An opcode or a step past one byte is refused, and one that fits is not. For any opcode,
+    /// An operation or a step past one byte is refused, and one that fits is not. For any operation,
     /// [`request`] answers [`OperationOutOfRange`] exactly when it is above 0xff. For any step,
     /// [`bring_up_failure`] answers [`StepOutOfRange`] exactly when it is above 0xff, and
     /// otherwise a word that is neither [`READY`] nor a count and whose low byte is the step.
@@ -903,8 +942,8 @@ mod verification {
     }
 
     /// Falsification: replayable `falsifications/verification.a_request_word_carries_its_opcode_and_clamped_count.patch`
-    /// A request word carries its opcode and its clamped byte count. For any opcode that fits
-    /// the top byte and any byte count, [`operation`] reads back the opcode and
+    /// A request word carries its operation and its clamped byte count. For any operation that fits
+    /// the top byte and any byte count, [`operation`] reads back the operation and
     /// [`requested_bytes`] reads back the count, clamped to [`MAXIMUM_BYTES`].
     #[kani::proof]
     fn a_request_word_carries_its_opcode_and_clamped_count() {

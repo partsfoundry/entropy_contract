@@ -10,6 +10,15 @@ readme = "README.md"
 keywords = ["no-std", "entropy", "random"]
 categories = ["no-std", "no-std::no-alloc", "os"]
 documentation = "https://docs.rs/entropy_contract"
+include = [
+    "/src/**",
+    "/falsifications/**",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
+]
 publish = false     # set to true only in the release that publishes
 
 # The entropy contract: the tiny request/reply shape a client uses to obtain random bytes from an
