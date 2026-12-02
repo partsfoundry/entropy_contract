@@ -47,7 +47,9 @@ A `CALL` carries one request word and returns two reply words.
   This contract reserves steps 0x00 and 0x13 to 0xff for later shared steps and assigns none of
   them, and `bring_up_failure` does not judge them. Treating an all-zero first draw as a dead device
   is wrong with probability 2^-64 for an 8-byte draw down to 2^-2048 for a 256-byte one. For eight
-  equal bytes it is 255 in 2^64 or less. Both errors are the safe way round.
+  equal bytes it is 255 in 2^64 or less. Both errors are the safe way round. A program that
+  receives a report word reads it with `reported_readiness`, which answers `Readiness::Ready`, a
+  `Readiness::Failed` step, or `None` for a word that is no report.
 - `INTERFACE_ID` (12) is this interface's number. No other interface takes it, and a format
   change is a new version, never a new number.
 - `VERSION` is 1.0, the breaking part in bits 31:16 and the additions part in bits 15:0, which
@@ -121,7 +123,7 @@ assert_eq!(handle(request(Operation::from(2), 3)?, &mut device), (REFUSED, 0));
 
 ## What is proven
 
-Eight Kani harnesses in `src/lib.rs` prove these properties, each within the stated bounds:
+Nine Kani harnesses in `src/lib.rs` prove these properties, each within the stated bounds:
 
 - A request is built exactly for a count one reply carries: for any operation and any count,
   `request` refuses zero with `ZeroCount` and a count above `MAXIMUM_BYTES` with
@@ -144,6 +146,10 @@ Eight Kani harnesses in `src/lib.rs` prove these properties, each within the sta
 - A step sits in the low byte of its word: for any step, `bring_up_failure` answers a word that
   is neither `READY` nor a count, whose low byte is the step and whose other bits are those of
   `BRING_UP_FAILED`.
+- A report word reads back exactly when it is one: for any step, `reported_readiness` reads
+  `bring_up_failure` of it as that step failed, and it reads `READY` as ready. For any word, it
+  answers a failure exactly when bits 63:8 are those of `BRING_UP_FAILED`, ready exactly for
+  `READY`, and `None` for every other word.
 - Readiness refuses a repeated first draw: for any first draw of up to 9 bytes, `readiness` names
   `STEP_FIRST_ALL_SAME` when the draw holds at least `MAXIMUM_BYTES` bytes of one nonzero value.
   It answers `READY` for every draw that is neither empty, zero nor such a repeat.
@@ -160,6 +166,7 @@ turns it red. `cargo kani list` prints the harnesses. A patch in `falsifications
 | `verification::a_request_is_built_exactly_for_a_count_one_reply_carries` | a request is built exactly for a count one reply carries | `verification.a_request_is_built_exactly_for_a_count_one_reply_carries.patch` |
 | `verification::decode_accepts_exactly_the_well_formed_words` | decoding accepts exactly the well-formed words | `verification.decode_accepts_exactly_the_well_formed_words.patch` |
 | `verification::a_step_sits_in_the_low_byte_of_its_word` | a step sits in the low byte of its word | `verification.a_step_sits_in_the_low_byte_of_its_word.patch` |
+| `verification::a_report_word_reads_back_exactly_when_it_is_one` | a report word reads back exactly when it is one | `verification.a_report_word_reads_back_exactly_when_it_is_one.patch` |
 | `verification::copying_writes_exactly_the_delivered_bytes` | a copy writes only the delivered bytes | `verification.copying_writes_exactly_the_delivered_bytes.patch` |
 | `verification::a_fill_succeeds_exactly_when_every_reply_is_full` | a fill succeeds exactly when every reply is full | `verification.a_fill_succeeds_exactly_when_every_reply_is_full.patch` |
 | `verification::a_reply_reads_back_as_built` | a reply reads back as built | `verification.a_reply_reads_back_as_built.patch` |
@@ -202,7 +209,7 @@ exist for x86_64 and aarch64 Linux and macOS, and not for Windows. Then run ever
 cargo kani
 ```
 
-The eight harnesses take about one minute and peak near 2.2 gigabytes of memory, as
+The nine harnesses take about one minute and peak near 2.2 gigabytes of memory, as
 `/usr/bin/time -v cargo kani` (Linux only; macOS has no `-v`) measured on a shared 80-core x86_64 host. Almost all of the time is
 `a_fill_succeeds_exactly_when_every_reply_is_full`; each other harness takes seconds. To run one harness, give its full path, because
 `--exact` refuses a bare name:
@@ -214,7 +221,7 @@ cargo kani --harness verification::a_reply_reads_back_as_built --exact
 A passing run prints lines that look alarming and mean nothing. They are the `use of an unstable
 feature` warning for `register_tool`, the `Found the following unsupported constructs` warning, and
 many `aborting path on assume(false)` lines, which are paths Kani discards on purpose. The answer
-is the last line, `Complete - 8 successfully verified harnesses, 0 failures, 8 total.`, and
+is the last line, `Complete - 9 successfully verified harnesses, 0 failures, 9 total.`, and
 `cargo kani` exits 0.
 
 ### Running one falsification patch

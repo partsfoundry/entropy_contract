@@ -32,6 +32,8 @@ sentence beside it.
   `Step` values. `bring_up_failure` takes a `Step` and returns the word, with no `Result`, and
   `StepOutOfRange` is gone, since no step can be out of range. The wire values stay the same: the
   step stays in bits 7:0 of the word.
+- `reported_readiness` reads a report word back as `Readiness::Ready`, `Readiness::Failed` with the
+  `Step`, or `None` for a word that is no report. A count word never reads as a failure.
 
 ## 0.1.0-pre.1
 
