@@ -7,6 +7,7 @@ Expected to fail: the harness's `assert_eq!` that the low byte of the word is th
 of 0x80 or more.
 
 diff --git a/src/lib.rs b/src/lib.rs
+index 2b00012..58dd9c1 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -390,7 +390,7 @@ pub const STEP_FIRST_ALL_SAME: Step = Step(0x12);
@@ -17,4 +18,4 @@ diff --git a/src/lib.rs b/src/lib.rs
 +    BRING_UP_FAILED | (step.0 & 0x7f) as u64
  }
  
- /// Decide what a service may say about itself, given the first bytes it drew.
+ /// What a report word says about a service's bring-up: it is ready, or it failed at a step.
