@@ -329,9 +329,9 @@ pub const BRING_UP_FAILED: u64 = 0xDEAD_0000_0000_0000;
 
 /// A bring-up step: the byte in bits 7:0 of a [`BRING_UP_FAILED`] report word.
 ///
-/// Any byte converts with [`From<u8>`], so a backend can name a step of its own (`0x01..=0x0f`) and a
-/// reader can hold a step this crate does not name. The type holds one byte, so a step that does
-/// not fit the low byte of a report word cannot be built.
+/// Any byte converts with [`From<u8>`], so a backend can name a step of its own (`0x01..=0x0f`)
+/// and a reader can hold a step this crate does not name. The type holds one byte, so a step that
+/// does not fit the low byte of a report word cannot be built.
 #[repr(transparent)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Step(u8);
