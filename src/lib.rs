@@ -397,6 +397,9 @@ pub const fn bring_up_failure(step: Step) -> u64 {
 ///
 /// [`reported_readiness`] reads a word into this type. A word that is neither is not a report, and
 /// the reader answers `None` for it.
+///
+/// A later version may add a state, so a caller matches with a final arm and treats a state it does
+/// not know as not ready.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Readiness {
@@ -409,8 +412,8 @@ pub enum Readiness {
 /// Read a report word back: ready, a failed step, or neither.
 ///
 /// The answer is [`Readiness::Ready`] for [`READY`] alone, and [`Readiness::Failed`] with the step
-/// for a word whose bits 63:8 are those of [`BRING_UP_FAILED`], whatever the step. Any other word is
-/// not a report, so the answer is `None`; a count word, for one, never reads as a failure. The
+/// for a word whose bits 63:8 are those of [`BRING_UP_FAILED`], whatever the step. Any other word
+/// is not a report, so the answer is `None`; a count word, for one, never reads as a failure. The
 /// reader judges no step, as [`bring_up_failure`] judges none: a reserved step reads back as the
 /// step it names.
 ///
@@ -1146,7 +1149,7 @@ mod tests {
     }
 
     /// A word that is neither ready nor a failure is not a report: counts, zero, a failure word
-    /// with a bit set above the step, and the neighbours of `READY`.
+    /// with a bit set above the step, and the neighbors of `READY`.
     #[test]
     fn a_word_that_is_no_report_reads_as_none() {
         for word in [
