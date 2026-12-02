@@ -42,8 +42,8 @@ A `CALL` carries one request word and returns two reply words.
   is 0. Otherwise it sends `BRING_UP_FAILED | step` (`bring_up_failure`), where the step is
   `STEP_NO_FIRST_BYTES` (0x10, the device never answered), `STEP_FIRST_ALL_ZERO` (0x11, every
   byte was zero) or `STEP_FIRST_ALL_SAME` (0x12, at least `MAXIMUM_BYTES` bytes, every one equal
-  and nonzero). `bring_up_failure` refuses a step above 0xff with `StepOutOfRange` in every
-  build. Steps 0x01 to 0x0f belong to each backend. This contract reserves steps 0x00 and 0x13 to
+  and nonzero). Each is a `Step`, a one-byte type, so a step always fits the low byte and
+  `bring_up_failure` returns the word with no refusal. Steps 0x01 to 0x0f belong to each backend. This contract reserves steps 0x00 and 0x13 to
   0xff for later shared steps and assigns none of them, and `bring_up_failure` does not judge
   them. Treating an all-zero first draw as a dead device is wrong with probability 2^-64 for an
   8-byte draw down to 2^-2048 for a 256-byte one. For eight equal bytes it is 255 in 2^64 or
@@ -141,9 +141,9 @@ Eight Kani harnesses in `src/lib.rs` prove these properties, each within the sta
 - A reply reads back as built: for any bytes up to 12, `reply` answers the count of the least of
   their number and `MAXIMUM_BYTES`. `delivered_bytes` accepts that count, `copy_delivered_bytes`
   returns the bytes in order, and every byte of the word above them is zero.
-- A step past one byte gets a refusal: for any value, `bring_up_failure` answers
-  `StepOutOfRange` exactly when it is above 0xff. Otherwise the word is neither `READY` nor a
-  count, and its low byte is the step.
+- A step sits in the low byte of its word: for any step, `bring_up_failure` answers a word that
+  is neither `READY` nor a count, whose low byte is the step and whose other bits are those of
+  `BRING_UP_FAILED`.
 - Readiness refuses a repeated first draw: for any first draw of up to 9 bytes, `readiness` names
   `STEP_FIRST_ALL_SAME` when the draw holds at least `MAXIMUM_BYTES` bytes of one nonzero value.
   It answers `READY` for every draw that is neither empty, zero nor such a repeat.
@@ -159,7 +159,7 @@ turns it red. `cargo kani list` prints the harnesses. A patch in `falsifications
 |---|---|---|
 | `verification::a_request_is_built_exactly_for_a_count_one_reply_carries` | a request is built exactly for a count one reply carries | `verification.a_request_is_built_exactly_for_a_count_one_reply_carries.patch` |
 | `verification::decode_accepts_exactly_the_well_formed_words` | decoding accepts exactly the well-formed words | `verification.decode_accepts_exactly_the_well_formed_words.patch` |
-| `verification::a_step_past_one_byte_is_refused` | a step past one byte is refused | `verification.a_step_past_one_byte_is_refused.patch` |
+| `verification::a_step_sits_in_the_low_byte_of_its_word` | a step sits in the low byte of its word | `verification.a_step_sits_in_the_low_byte_of_its_word.patch` |
 | `verification::copying_writes_exactly_the_delivered_bytes` | a copy writes only the delivered bytes | `verification.copying_writes_exactly_the_delivered_bytes.patch` |
 | `verification::a_fill_succeeds_exactly_when_every_reply_is_full` | a fill succeeds exactly when every reply is full | `verification.a_fill_succeeds_exactly_when_every_reply_is_full.patch` |
 | `verification::a_reply_reads_back_as_built` | a reply reads back as built | `verification.a_reply_reads_back_as_built.patch` |

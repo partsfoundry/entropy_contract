@@ -6,7 +6,7 @@ sentence beside it.
 ## Unreleased
 
 - `Refusal` implements `Display` and `core::error::Error`, so a caller can pass it on with `?`.
-- `OperationOutOfRange`, `StepOutOfRange` and `Refusal` derive `Hash`.
+- `Refusal` derives `Hash`.
 - `fill_with` lists its refusals under an Errors heading, and the examples use `?` in place of
   `unwrap`.
 - The docs say operation where they said opcode, matching the `operation` reader.
@@ -28,6 +28,10 @@ sentence beside it.
   refuses a reply longer than the request too. `FillError::NoService` carries the first reply
   word as `code`, the refusal code the kernel or the service sent.
 - The documentation of `bring_up_failure` says it judges no reserved step.
+- A step is `Step`, a one-byte type built like `Operation`, and the three `STEP_` constants are
+  `Step` values. `bring_up_failure` takes a `Step` and returns the word, with no `Result`, and
+  `StepOutOfRange` is gone, since no step can be out of range. The wire values are unchanged: the
+  step is in bits 7:0 of the word.
 
 ## 0.1.0-pre.1
 

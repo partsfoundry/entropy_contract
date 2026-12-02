@@ -327,70 +327,70 @@ pub const READY: u64 = 0x_52_4E_47_55_50;
 /// contract. A reader decoding a report word should not have to find the literal in each driver.
 pub const BRING_UP_FAILED: u64 = 0xDEAD_0000_0000_0000;
 
+/// A bring-up step: the byte in bits 7:0 of a [`BRING_UP_FAILED`] report word.
+///
+/// Any byte survives [`From<u8>`], so a backend can name a step of its own (`0x01..=0x0f`) and a
+/// reader can hold a step this crate does not name. The type holds one byte, so a step that does
+/// not fit the low byte of a report word cannot be built.
+#[repr(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Step(u8);
+
+impl From<u8> for Step {
+    fn from(step: u8) -> Self {
+        Self(step)
+    }
+}
+
+impl From<Step> for u8 {
+    fn from(step: Step) -> u8 {
+        step.0
+    }
+}
+
+impl From<Step> for u64 {
+    fn from(step: Step) -> u64 {
+        step.0 as u64
+    }
+}
+
 /// The service asked and got nothing at all: the device never answered inside the driver's own
 /// bound. A dry source, an absent one, or a register window that reads as nothing.
 ///
 /// Steps `0x01..=0x0f` are each backend's own, so the shared steps start at `0x10` and cannot
 /// collide with them. This contract reserves step `0x00` and steps `0x13..=0xff` for later
 /// shared steps and assigns none of them.
-pub const STEP_NO_FIRST_BYTES: u64 = 0x10;
+pub const STEP_NO_FIRST_BYTES: Step = Step(0x10);
 
 /// The service asked, was answered, and every byte of the answer was zero. See [`readiness`] for
 /// why that is treated as a dead device rather than as randomness.
-pub const STEP_FIRST_ALL_ZERO: u64 = 0x11;
+pub const STEP_FIRST_ALL_ZERO: Step = Step(0x11);
 
 /// The service asked, was answered, and the answer was one nonzero value repeated: at least
 /// [`MAXIMUM_BYTES`] bytes, every one equal to the first.
 ///
 /// A source stuck on a latched value is the other way a generator fails at start, and it passes a
 /// check that only looks for a nonzero byte. See [`readiness`].
-pub const STEP_FIRST_ALL_SAME: u64 = 0x12;
+pub const STEP_FIRST_ALL_SAME: Step = Step(0x12);
 
-/// Build a bring-up failure's report word from the step that failed. A step fits the low byte
-/// (at most 0xff).
+/// Build a bring-up failure's report word from the step that failed: [`BRING_UP_FAILED`] with the
+/// step in bits 7:0.
 ///
-/// The function judges no step that fits. It builds a word for a reserved step (`0x00` or
-/// `0x13..=0xff`) as it does for an assigned one, so a backend that reports a reserved step
-/// breaks the contract and no check here catches it.
-///
-/// # Errors
-///
-/// A step above 0xff is refused with [`StepOutOfRange`], in a debug build and a release build
-/// alike. Combining it with [`BRING_UP_FAILED`] would set bits above the low byte, and the word
-/// would no longer decode as a step, so no word is built.
+/// A [`Step`] holds one byte, so every step fits and the word always decodes as that step. The
+/// function judges no step. It builds a word for a reserved step (`0x00` or `0x13..=0xff`) as it
+/// does for an assigned one, so a backend that reports a reserved step breaks the contract and no
+/// check here catches it.
 ///
 /// # Examples
 ///
 /// ```
-/// use entropy_contract::{
-///     BRING_UP_FAILED, STEP_FIRST_ALL_ZERO, StepOutOfRange, bring_up_failure,
-/// };
+/// use entropy_contract::{BRING_UP_FAILED, STEP_FIRST_ALL_ZERO, Step, bring_up_failure};
 ///
-/// assert_eq!(bring_up_failure(STEP_FIRST_ALL_ZERO), Ok(BRING_UP_FAILED | 0x11));
-/// assert_eq!(bring_up_failure(0x100), Err(StepOutOfRange));
+/// assert_eq!(bring_up_failure(STEP_FIRST_ALL_ZERO), BRING_UP_FAILED | 0x11);
+/// assert_eq!(bring_up_failure(Step::from(0xff)), BRING_UP_FAILED | 0xff);
 /// ```
-pub const fn bring_up_failure(step: u64) -> Result<u64, StepOutOfRange> {
-    if step > 0xff {
-        return Err(StepOutOfRange);
-    }
-    Ok(report_failure(step as u8))
-}
-
-/// The refusal [`bring_up_failure`] gives a step that does not fit the low byte of a report word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct StepOutOfRange;
-
-impl core::fmt::Display for StepOutOfRange {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str("a step fits the low byte of a report word (at most 0xff)")
-    }
-}
-
-impl core::error::Error for StepOutOfRange {}
-
-/// Build a report word from a step that is known to fit.
-const fn report_failure(step: u8) -> u64 {
-    BRING_UP_FAILED | step as u64
+pub const fn bring_up_failure(step: Step) -> u64 {
+    BRING_UP_FAILED | step.0 as u64
 }
 
 /// Decide what a service may say about itself, given the first bytes it drew.
@@ -420,12 +420,12 @@ const fn report_failure(step: u8) -> u64 {
 ///
 /// // A device that answered with nothing, and one that answered with zeros. Two different
 /// // failures, and the report word says which.
-/// assert_eq!(Ok(readiness([])), bring_up_failure(STEP_NO_FIRST_BYTES));
-/// assert_eq!(Ok(readiness([0; 32])), bring_up_failure(STEP_FIRST_ALL_ZERO));
+/// assert_eq!(readiness([]), bring_up_failure(STEP_NO_FIRST_BYTES));
+/// assert_eq!(readiness([0; 32]), bring_up_failure(STEP_FIRST_ALL_ZERO));
 /// assert_ne!(readiness([0; 32]), READY);
 ///
 /// // A source stuck on one nonzero value answered, and answered the same thing eight times.
-/// assert_eq!(Ok(readiness([0xff; 8])), bring_up_failure(STEP_FIRST_ALL_SAME));
+/// assert_eq!(readiness([0xff; 8]), bring_up_failure(STEP_FIRST_ALL_SAME));
 ///
 /// // A draw held in a slice is passed as an iterator of its bytes.
 /// let draw: &[u8] = &[0x3c, 0x91, 0x07];
@@ -446,11 +446,11 @@ pub fn readiness(first_bytes: impl IntoIterator<Item = u8>) -> u64 {
         count = count.saturating_add(1);
     }
     if count == 0 {
-        report_failure(STEP_NO_FIRST_BYTES as u8)
+        bring_up_failure(STEP_NO_FIRST_BYTES)
     } else if !any_nonzero {
-        report_failure(STEP_FIRST_ALL_ZERO as u8)
+        bring_up_failure(STEP_FIRST_ALL_ZERO)
     } else if all_same && count >= MAXIMUM_BYTES {
-        report_failure(STEP_FIRST_ALL_SAME as u8)
+        bring_up_failure(STEP_FIRST_ALL_SAME)
     } else {
         READY
     }
@@ -935,7 +935,7 @@ mod tests {
         );
         assert_eq!(
             readiness([0u8; 32]),
-            bring_up_failure(STEP_FIRST_ALL_ZERO).unwrap(),
+            bring_up_failure(STEP_FIRST_ALL_ZERO),
             "a zero bufferful must name its own step, not just refuse to be ready",
         );
     }
@@ -945,10 +945,7 @@ mod tests {
     /// that answered wrongly, which is what the two steps are for.
     #[test]
     fn nothing_at_all_and_all_zero_bytes_are_distinguishable() {
-        assert_eq!(
-            readiness([]),
-            bring_up_failure(STEP_NO_FIRST_BYTES).unwrap()
-        );
+        assert_eq!(readiness([]), bring_up_failure(STEP_NO_FIRST_BYTES));
         assert_ne!(
             readiness([]),
             readiness([0; 32]),
@@ -974,13 +971,13 @@ mod tests {
     /// A draw that varies anywhere, a short draw and the doc example's sparse draw stay ready.
     #[test]
     fn a_repeated_nonzero_first_draw_is_refused_under_its_own_step() {
-        let refused = bring_up_failure(STEP_FIRST_ALL_SAME).unwrap();
+        let refused = bring_up_failure(STEP_FIRST_ALL_SAME);
         assert_eq!(readiness([0xffu8; 8]), refused);
         assert_eq!(readiness([0x5au8; 32]), refused);
         assert_eq!(readiness([1u8; 256]), refused);
         assert_eq!(refused, 0xDEAD_0000_0000_0012);
-        assert_ne!(refused, bring_up_failure(STEP_FIRST_ALL_ZERO).unwrap());
-        assert_ne!(refused, bring_up_failure(STEP_NO_FIRST_BYTES).unwrap());
+        assert_ne!(refused, bring_up_failure(STEP_FIRST_ALL_ZERO));
+        assert_ne!(refused, bring_up_failure(STEP_NO_FIRST_BYTES));
         assert_eq!(
             readiness([0xffu8; 7]),
             READY,
@@ -1003,23 +1000,33 @@ mod tests {
             STEP_NO_FIRST_BYTES,
             STEP_FIRST_ALL_ZERO,
             STEP_FIRST_ALL_SAME,
-            0x01,
-            0xff,
+            Step::from(0x01),
+            Step::from(0xff),
         ] {
-            let word = bring_up_failure(step).unwrap();
+            let word = bring_up_failure(step);
             assert_ne!(word, READY);
             assert_eq!(delivered_bytes(word), None);
-            assert_eq!(word & 0xff, step);
+            assert_eq!(word & 0xff, u64::from(step));
         }
     }
 
-    /// A step above 0xff is refused, in every build, and 0xff is the largest accepted.
+    /// The word layout is the one the type replaced: the report marker in bits 63:8 and the step
+    /// in bits 7:0, for every byte a step can hold, and the shared steps keep their values.
     #[test]
-    fn a_step_past_the_low_byte_is_refused() {
-        assert_eq!(bring_up_failure(0xff), Ok(BRING_UP_FAILED | 0xff));
-        for step in [0x100, 0x101, 0xffff, u64::MAX] {
-            assert_eq!(bring_up_failure(step), Err(StepOutOfRange), "{step:#x}");
+    fn a_step_sits_in_bits_seven_to_zero_of_the_report_word() {
+        for byte in 0..=u8::MAX {
+            let word = bring_up_failure(Step::from(byte));
+            assert_eq!(word & 0xff, u64::from(byte));
+            assert_eq!(word >> 8, BRING_UP_FAILED >> 8);
+            assert_eq!(u8::from(Step::from(byte)), byte);
         }
+        assert_eq!(bring_up_failure(Step::from(0xff)), 0xDEAD_0000_0000_00FF);
+        assert_eq!(u64::from(STEP_NO_FIRST_BYTES), 0x10);
+        assert_eq!(u64::from(STEP_FIRST_ALL_ZERO), 0x11);
+        assert_eq!(u64::from(STEP_FIRST_ALL_SAME), 0x12);
+        assert_eq!(bring_up_failure(STEP_NO_FIRST_BYTES), 0xDEAD_0000_0000_0010);
+        assert_eq!(bring_up_failure(STEP_FIRST_ALL_ZERO), 0xDEAD_0000_0000_0011);
+        assert_eq!(bring_up_failure(STEP_FIRST_ALL_SAME), 0xDEAD_0000_0000_0012);
     }
 
     /// Each refusal says in words what it refused.
@@ -1027,7 +1034,6 @@ mod tests {
     fn the_refusals_describe_themselves() {
         extern crate alloc;
         use alloc::string::ToString;
-        assert!(StepOutOfRange.to_string().contains("step"));
         assert_eq!(
             FillError::NoService { code: -4i64 as u64 }.to_string(),
             "no entropy service answered the request (code -4)"
@@ -1081,25 +1087,18 @@ mod tests {
 mod verification {
     use super::*;
 
-    /// Falsification: replayable `falsifications/verification.a_step_past_one_byte_is_refused.patch`
-    /// A step past one byte is refused, and one that fits is not. For any step,
-    /// [`bring_up_failure`] answers [`StepOutOfRange`] exactly when it is above 0xff, and
-    /// otherwise a word that is neither [`READY`] nor a count and whose low byte is the step.
+    /// Falsification: replayable `falsifications/verification.a_step_sits_in_the_low_byte_of_its_word.patch`
+    /// A step sits in the low byte of its report word. For any step, [`bring_up_failure`] answers
+    /// a word whose low byte is the step and whose other bits are those of [`BRING_UP_FAILED`], so
+    /// the word is neither [`READY`] nor a count.
     #[kani::proof]
-    fn a_step_past_one_byte_is_refused() {
-        let value: u64 = kani::any();
-        match bring_up_failure(value) {
-            Err(StepOutOfRange) => {
-                assert!(value > 0xff);
-            }
-            Ok(word) => {
-                assert!(value <= 0xff);
-                assert_eq!(word & 0xff, value);
-                assert_eq!(word >> 8, BRING_UP_FAILED >> 8);
-                assert_ne!(word, READY);
-                assert!(delivered_bytes(word).is_none());
-            }
-        }
+    fn a_step_sits_in_the_low_byte_of_its_word() {
+        let byte: u8 = kani::any();
+        let word = bring_up_failure(Step::from(byte));
+        assert_eq!(word & 0xff, byte as u64);
+        assert_eq!(word >> 8, BRING_UP_FAILED >> 8);
+        assert_ne!(word, READY);
+        assert!(delivered_bytes(word).is_none());
     }
 
     /// Falsification: replayable `falsifications/verification.a_request_is_built_exactly_for_a_count_one_reply_carries.patch`
@@ -1300,11 +1299,11 @@ mod verification {
         let all_zero = drawn.iter().all(|&byte| byte == 0);
         let repeated = drawn.iter().all(|&byte| byte == drawn[0]);
         if length == 0 {
-            assert_eq!(word, bring_up_failure(STEP_NO_FIRST_BYTES).unwrap());
+            assert_eq!(word, bring_up_failure(STEP_NO_FIRST_BYTES));
         } else if all_zero {
-            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_ZERO).unwrap());
+            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_ZERO));
         } else if repeated && length >= MAXIMUM_BYTES {
-            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_SAME).unwrap());
+            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_SAME));
         } else {
             assert_eq!(word, READY);
         }
@@ -1326,9 +1325,9 @@ mod verification {
         if drawn.iter().any(|&byte| byte != 0) {
             assert_eq!(word, READY);
         } else if length == 0 {
-            assert_eq!(word, bring_up_failure(STEP_NO_FIRST_BYTES).unwrap());
+            assert_eq!(word, bring_up_failure(STEP_NO_FIRST_BYTES));
         } else {
-            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_ZERO).unwrap());
+            assert_eq!(word, bring_up_failure(STEP_FIRST_ALL_ZERO));
         }
     }
 }
