@@ -10,12 +10,12 @@ eight equal nonzero bytes.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -453,7 +453,7 @@ pub fn readiness(first_bytes: impl IntoIterator<Item = u8>) -> u64 {
-         report_failure(STEP_NO_FIRST_BYTES as u8)
+@@ -449,7 +449,7 @@ pub fn readiness(first_bytes: impl IntoIterator<Item = u8>) -> u64 {
+         bring_up_failure(STEP_NO_FIRST_BYTES)
      } else if !any_nonzero {
-         report_failure(STEP_FIRST_ALL_ZERO as u8)
+         bring_up_failure(STEP_FIRST_ALL_ZERO)
 -    } else if all_same && count >= MAXIMUM_BYTES {
 +    } else if all_same && count > MAXIMUM_BYTES {
-         report_failure(STEP_FIRST_ALL_SAME as u8)
+         bring_up_failure(STEP_FIRST_ALL_SAME)
      } else {
          READY

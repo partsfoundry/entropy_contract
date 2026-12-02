@@ -1,0 +1,20 @@
+Falsifies `entropy_contract::verification::a_step_sits_in_the_low_byte_of_its_word`.
+
+The defect: `bring_up_failure` drops the top bit of the step. A step from 0x80 up then reads back
+as a different step, so the word's low byte is not the step that failed.
+
+Expected to fail: the harness's `assert_eq!` that the low byte of the word is the step, for a step
+of 0x80 or more.
+
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -390,7 +390,7 @@ pub const STEP_FIRST_ALL_SAME: Step = Step(0x12);
+ /// assert_eq!(bring_up_failure(Step::from(0xff)), BRING_UP_FAILED | 0xff);
+ /// ```
+ pub const fn bring_up_failure(step: Step) -> u64 {
+-    BRING_UP_FAILED | step.0 as u64
++    BRING_UP_FAILED | (step.0 & 0x7f) as u64
+ }
+ 
+ /// Decide what a service may say about itself, given the first bytes it drew.
