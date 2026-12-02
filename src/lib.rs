@@ -393,6 +393,55 @@ pub const fn bring_up_failure(step: Step) -> u64 {
     BRING_UP_FAILED | step.0 as u64
 }
 
+/// What a report word says about a service's bring-up: it is ready, or it failed at a step.
+///
+/// [`reported_readiness`] reads a word into this type. A word that is neither is not a report, and
+/// the reader answers `None` for it.
+///
+/// A later version may add a state, so a caller matches with a final arm and treats a state it does
+/// not know as not ready.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Readiness {
+    /// The word is [`READY`].
+    Ready,
+    /// The word is [`BRING_UP_FAILED`] with this step in bits 7:0.
+    Failed(Step),
+}
+
+/// Read a report word back: ready, a failed step, or neither.
+///
+/// The answer is [`Readiness::Ready`] for [`READY`] alone, and [`Readiness::Failed`] with the step
+/// for a word whose bits 63:8 are those of [`BRING_UP_FAILED`], whatever the step. Any other word
+/// is not a report, so the answer is `None`; a count word, for one, never reads as a failure. The
+/// reader judges no step, as [`bring_up_failure`] judges none: a reserved step reads back as the
+/// step it names.
+///
+/// # Examples
+///
+/// ```
+/// use entropy_contract::{
+///     READY, Readiness, STEP_FIRST_ALL_ZERO, bring_up_failure, readiness, reported_readiness,
+/// };
+///
+/// assert_eq!(reported_readiness(READY), Some(Readiness::Ready));
+/// assert_eq!(
+///     reported_readiness(bring_up_failure(STEP_FIRST_ALL_ZERO)),
+///     Some(Readiness::Failed(STEP_FIRST_ALL_ZERO)),
+/// );
+/// assert_eq!(reported_readiness(readiness([0, 0, 0, 7, 0])), Some(Readiness::Ready));
+/// assert_eq!(reported_readiness(8), None);
+/// ```
+pub const fn reported_readiness(report_word: u64) -> Option<Readiness> {
+    if report_word == READY {
+        Some(Readiness::Ready)
+    } else if report_word >> 8 == BRING_UP_FAILED >> 8 {
+        Some(Readiness::Failed(Step(report_word as u8)))
+    } else {
+        None
+    }
+}
+
 /// Decide what a service may say about itself, given the first bytes it drew.
 ///
 /// The answer is [`READY`] only when the draw holds a nonzero byte and is not one value repeated.
@@ -1074,6 +1123,50 @@ mod tests {
         );
     }
 
+    /// The reader answers what the builders wrote, for every shared step and a backend's own.
+    #[test]
+    fn a_report_word_reads_back_as_built() {
+        assert_eq!(reported_readiness(READY), Some(Readiness::Ready));
+        for step in [
+            STEP_NO_FIRST_BYTES,
+            STEP_FIRST_ALL_ZERO,
+            STEP_FIRST_ALL_SAME,
+            Step::from(0x04),
+        ] {
+            assert_eq!(
+                reported_readiness(bring_up_failure(step)),
+                Some(Readiness::Failed(step))
+            );
+        }
+        assert_eq!(
+            reported_readiness(readiness([0u8; 8])),
+            Some(Readiness::Failed(STEP_FIRST_ALL_ZERO))
+        );
+        assert_eq!(
+            reported_readiness(readiness([7u8, 0])),
+            Some(Readiness::Ready)
+        );
+    }
+
+    /// A word that is neither ready nor a failure is not a report: counts, zero, a failure word
+    /// with a bit set above the step, and the neighbors of `READY`.
+    #[test]
+    fn a_word_that_is_no_report_reads_as_none() {
+        for word in [
+            0,
+            1,
+            8,
+            READY + 1,
+            READY - 1,
+            BRING_UP_FAILED | 0x100,
+            BRING_UP_FAILED >> 1,
+            0xDEAD_0000_0000_0000 ^ (1 << 63),
+            u64::MAX,
+        ] {
+            assert_eq!(reported_readiness(word), None, "{word:#x}");
+        }
+    }
+
     /// A short buffer is the caller's business, not a panic: `copy_delivered_bytes` fills what fits.
     #[test]
     fn a_short_buffer_takes_what_fits() {
@@ -1099,6 +1192,33 @@ mod verification {
         assert_eq!(word >> 8, BRING_UP_FAILED >> 8);
         assert_ne!(word, READY);
         assert!(delivered_bytes(word).is_none());
+    }
+
+    /// Falsification: replayable `falsifications/verification.a_report_word_reads_back_exactly_when_it_is_one.patch`
+    /// A report word reads back exactly when it is one. For any step, [`reported_readiness`] reads
+    /// [`bring_up_failure`] of it as that step failed, and it reads [`READY`] as ready. For any
+    /// word, it answers a failure exactly when bits 63:8 are those of [`BRING_UP_FAILED`], ready
+    /// exactly for [`READY`], and `None` for every other word.
+    #[kani::proof]
+    fn a_report_word_reads_back_exactly_when_it_is_one() {
+        let byte: u8 = kani::any();
+        let step = Step::from(byte);
+        assert_eq!(
+            reported_readiness(bring_up_failure(step)),
+            Some(Readiness::Failed(step))
+        );
+        assert_eq!(reported_readiness(READY), Some(Readiness::Ready));
+        let word: u64 = kani::any();
+        match reported_readiness(word) {
+            Some(Readiness::Ready) => assert_eq!(word, READY),
+            Some(Readiness::Failed(failed)) => {
+                assert_eq!(word, bring_up_failure(failed));
+            }
+            None => {
+                assert_ne!(word, READY);
+                assert_ne!(word >> 8, BRING_UP_FAILED >> 8);
+            }
+        }
     }
 
     /// Falsification: replayable `falsifications/verification.a_request_is_built_exactly_for_a_count_one_reply_carries.patch`

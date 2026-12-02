@@ -1,0 +1,22 @@
+Falsifies `entropy_contract::verification::a_report_word_reads_back_exactly_when_it_is_one`.
+
+The defect: `reported_readiness` compares bits 63:9 of the word with those of
+`BRING_UP_FAILED` and ignores bit 8. A word with bit 8 set, which is no report, then reads as a
+failure of the step in its low byte.
+
+Expected to fail: the harness's assertion that a failure it reads is exactly `bring_up_failure` of
+that step, for a word with bit 8 set.
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 2b00012..d5c79b5 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -432,7 +432,7 @@ pub enum Readiness {
+ pub const fn reported_readiness(report_word: u64) -> Option<Readiness> {
+     if report_word == READY {
+         Some(Readiness::Ready)
+-    } else if report_word >> 8 == BRING_UP_FAILED >> 8 {
++    } else if report_word >> 9 == BRING_UP_FAILED >> 9 {
+         Some(Readiness::Failed(Step(report_word as u8)))
+     } else {
+         None
