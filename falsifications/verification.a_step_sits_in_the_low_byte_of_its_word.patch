@@ -9,7 +9,7 @@ of 0x80 or more.
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -390,7 +390,7 @@
+@@ -390,7 +390,7 @@ pub const STEP_FIRST_ALL_SAME: Step = Step(0x12);
  /// assert_eq!(bring_up_failure(Step::from(0xff)), BRING_UP_FAILED | 0xff);
  /// ```
  pub const fn bring_up_failure(step: Step) -> u64 {

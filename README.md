@@ -43,8 +43,8 @@ A `CALL` carries one request word and returns two reply words.
   `STEP_NO_FIRST_BYTES` (0x10, the device never answered), `STEP_FIRST_ALL_ZERO` (0x11, every
   byte was zero) or `STEP_FIRST_ALL_SAME` (0x12, at least `MAXIMUM_BYTES` bytes, every one equal
   and nonzero). Each is a `Step`, a one-byte type, so a step always fits the low byte and
-  `bring_up_failure` returns the word with no refusal. Steps 0x01 to 0x0f belong to each backend. This contract reserves steps 0x00 and 0x13 to
-  0xff for later shared steps and assigns none of them, and `bring_up_failure` does not judge
+  `bring_up_failure` returns the word with no refusal. Steps 0x01 to 0x0f belong to each backend.
+  This contract reserves steps 0x00 and 0x13 to 0xff for later shared steps and assigns none of them, and `bring_up_failure` does not judge
   them. Treating an all-zero first draw as a dead device is wrong with probability 2^-64 for an
   8-byte draw down to 2^-2048 for a 256-byte one. For eight equal bytes it is 255 in 2^64 or
   less. Both errors are the safe way round.
