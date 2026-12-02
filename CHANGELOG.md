@@ -30,8 +30,8 @@ sentence beside it.
 - The documentation of `bring_up_failure` says it judges no reserved step.
 - A step is `Step`, a one-byte type built like `Operation`, and the three `STEP_` constants are
   `Step` values. `bring_up_failure` takes a `Step` and returns the word, with no `Result`, and
-  `StepOutOfRange` is gone, since no step can be out of range. The wire values are unchanged: the
-  step is in bits 7:0 of the word.
+  `StepOutOfRange` is gone, since no step can be out of range. The wire values stay the same: the
+  step stays in bits 7:0 of the word.
 
 ## 0.1.0-pre.1
 
