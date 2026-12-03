@@ -5,6 +5,9 @@
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/entropy_contract#license)
 [![minimum Rust version](https://img.shields.io/badge/rust-1.88%2B-blue.svg)](https://github.com/partsfoundry/entropy_contract/blob/main/Cargo.toml)
 
+> This crate moved to the module `moho_abi::entropy` in [nifeos/moho_abi](https://github.com/nifeos/moho_abi).
+> This repository is archived, and no change lands here.
+
 The words a client and an entropy service exchange to move random bytes, and the rules for reading
 what comes back. `no_std`, no dependencies, no system calls of its own: the caller supplies the
 `CALL`. A `CALL` is the kernel's synchronous message call, one word in and two words back, sent to
